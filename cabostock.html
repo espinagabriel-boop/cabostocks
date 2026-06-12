@@ -1,0 +1,1141 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>CaboStock — Inventário de Matérias-Primas</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{
+  --navy:#0F2137;--navy-mid:#1E3A5F;--navy-light:#2C5282;
+  --copper:#C87941;--copper-lt:#E8A96A;
+  --bg:#F0F4F8;--surface:#fff;--surface-2:#F7FAFC;--border:#DDE3EC;
+  --text:#1A2332;--text-mid:#4A5568;--text-soft:#718096;
+  --green:#276749;--green-bg:#F0FFF4;--green-bd:#9AE6B4;
+  --yellow:#B7791F;--yellow-bg:#FFFFF0;--yellow-bd:#F6E05E;
+  --red:#C53030;--red-bg:#FFF5F5;--red-bd:#FEB2B2;
+  --radius:8px;--radius-lg:12px;
+  --shadow:0 1px 3px rgba(0,0,0,.08),0 1px 2px rgba(0,0,0,.04);
+  --shadow-md:0 4px 12px rgba(0,0,0,.10);
+  --sidebar-w:230px;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{font-size:15px}
+body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--text);line-height:1.5;-webkit-font-smoothing:antialiased}
+/* Shell */
+.shell{display:flex;min-height:100vh}
+/* Sidebar */
+.sidebar{width:var(--sidebar-w);background:var(--navy);display:flex;flex-direction:column;position:fixed;top:0;left:0;bottom:0;z-index:100;transition:transform .25s}
+.sidebar.hidden{transform:translateX(-100%)}
+.logo{padding:18px 18px 14px;border-bottom:1px solid rgba(255,255,255,.08);display:flex;align-items:center;gap:10px}
+.logo-icon{width:34px;height:34px;background:var(--copper);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:17px;flex-shrink:0}
+.logo-text{color:#fff;font-weight:700;font-size:.83rem;line-height:1.2}
+.logo-text small{display:block;font-weight:300;font-size:.68rem;color:rgba(255,255,255,.45);text-transform:uppercase;letter-spacing:.08em}
+.nav{flex:1;padding:10px 0;overflow-y:auto}
+.nav-section{padding:12px 18px 3px;font-size:.63rem;font-weight:600;text-transform:uppercase;letter-spacing:.1em;color:rgba(255,255,255,.3)}
+.nav-item{display:flex;align-items:center;gap:9px;padding:9px 18px;color:rgba(255,255,255,.6);font-size:.86rem;cursor:pointer;border-left:3px solid transparent;transition:all .13s;user-select:none}
+.nav-item:hover{color:#fff;background:rgba(255,255,255,.06)}
+.nav-item.active{color:#fff;background:rgba(200,121,65,.15);border-left-color:var(--copper);font-weight:500}
+.nav-icon{width:18px;text-align:center;flex-shrink:0}
+.sidebar-footer{padding:14px 18px;border-top:1px solid rgba(255,255,255,.07);font-size:.72rem;color:rgba(255,255,255,.25)}
+/* Main */
+.main{margin-left:var(--sidebar-w);flex:1;display:flex;flex-direction:column;min-height:100vh}
+.topbar{height:58px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;padding:0 22px;position:sticky;top:0;z-index:50}
+.topbar-title{font-weight:600;font-size:.97rem;color:var(--navy)}
+.topbar-date{font-size:.78rem;color:var(--text-soft)}
+.hamburger{display:none;background:none;border:none;font-size:1.3rem;cursor:pointer;color:var(--navy);padding:4px}
+.page{flex:1;padding:22px;max-width:1380px;width:100%}
+/* Cards */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);box-shadow:var(--shadow);margin-bottom:18px}
+.card-header{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--border)}
+.card-title{font-weight:600;font-size:.92rem;color:var(--navy);display:flex;align-items:center;gap:7px}
+.card-body{padding:18px}
+/* Stats */
+.stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin-bottom:18px}
+.stat{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:18px;box-shadow:var(--shadow)}
+.stat.accent{border-left:3px solid var(--copper)}
+.stat-label{font-size:.72rem;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--text-soft);margin-bottom:6px}
+.stat-val{font-size:1.9rem;font-weight:700;font-family:'JetBrains Mono',monospace;color:var(--navy);line-height:1}
+.stat-val.red{color:var(--red)}.stat-val.green{color:var(--green)}.stat-val.yellow{color:var(--yellow)}
+.stat-sub{font-size:.75rem;color:var(--text-soft);margin-top:4px}
+/* Badges */
+.badge{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:20px;font-size:.72rem;font-weight:600}
+.badge.verde{background:var(--green-bg);color:var(--green);border:1px solid var(--green-bd)}
+.badge.amarelo{background:var(--yellow-bg);color:var(--yellow);border:1px solid var(--yellow-bd)}
+.badge.vermelho{background:var(--red-bg);color:var(--red);border:1px solid var(--red-bd)}
+.badge.gray{background:#EDF2F7;color:var(--text-soft);border:1px solid #CBD5E0}
+.badge.navy{background:var(--navy);color:#fff}
+/* Buttons */
+.btn{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:var(--radius);font-size:.83rem;font-weight:500;cursor:pointer;border:1px solid transparent;transition:all .13s;font-family:inherit;white-space:nowrap;text-decoration:none}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn-primary{background:var(--navy-mid);color:#fff;border-color:var(--navy-mid)}
+.btn-primary:hover:not(:disabled){background:var(--navy)}
+.btn-copper{background:var(--copper);color:#fff;border-color:var(--copper)}
+.btn-copper:hover:not(:disabled){background:var(--copper-lt)}
+.btn-outline{background:transparent;color:var(--navy-mid);border-color:var(--border)}
+.btn-outline:hover:not(:disabled){background:var(--bg);border-color:var(--navy-mid)}
+.btn-danger{background:var(--red-bg);color:var(--red);border-color:var(--red-bd)}
+.btn-danger:hover:not(:disabled){background:var(--red);color:#fff}
+.btn-sm{padding:5px 11px;font-size:.78rem}
+/* Forms */
+.form-group{margin-bottom:14px}
+.form-label{display:block;font-size:.78rem;font-weight:500;color:var(--text-mid);margin-bottom:4px}
+.form-label.req::after{content:' *';color:var(--red)}
+.form-control{width:100%;padding:7px 11px;border:1px solid var(--border);border-radius:var(--radius);font-size:.86rem;font-family:inherit;color:var(--text);background:var(--surface);outline:none;transition:border-color .13s,box-shadow .13s}
+.form-control:focus{border-color:var(--navy-light);box-shadow:0 0 0 3px rgba(44,82,130,.11)}
+.form-control::placeholder{color:var(--text-soft)}
+select.form-control{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23718096' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;padding-right:30px}
+textarea.form-control{resize:vertical;min-height:72px}
+.form-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px}
+/* Table */
+.tbl-wrap{overflow-x:auto;border-radius:0 0 var(--radius-lg) var(--radius-lg)}
+table{width:100%;border-collapse:collapse;font-size:.83rem}
+thead th{background:var(--surface-2);color:var(--text-mid);font-weight:600;font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;padding:9px 13px;text-align:left;border-bottom:1px solid var(--border);white-space:nowrap}
+tbody tr{border-bottom:1px solid var(--border);transition:background .1s}
+tbody tr:last-child{border-bottom:none}
+tbody tr:hover{background:var(--surface-2)}
+tbody td{padding:9px 13px;vertical-align:middle}
+.tr{text-align:right}.tc{text-align:center}
+/* Qty input */
+.qty-inp{width:105px;padding:5px 9px;border:1.5px solid var(--border);border-radius:6px;font-size:.88rem;font-family:'JetBrains Mono',monospace;font-weight:600;text-align:right;outline:none;transition:border-color .13s}
+.qty-inp:focus{border-color:var(--copper);box-shadow:0 0 0 3px rgba(200,121,65,.13)}
+.qty-inp.filled{border-color:var(--green);background:var(--green-bg)}
+.qty-inp.low{border-color:var(--red);background:var(--red-bg)}
+/* Coverage bar */
+.cov-bar{height:5px;background:var(--border);border-radius:99px;overflow:hidden;margin-top:3px}
+.cov-fill{height:100%;border-radius:99px;transition:width .35s}
+.cov-fill.verde{background:var(--green)}.cov-fill.amarelo{background:var(--yellow)}.cov-fill.vermelho{background:var(--red)}
+/* Modal */
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.42);z-index:200;display:flex;align-items:center;justify-content:center;padding:14px;animation:fadeIn .14s}
+.modal{background:var(--surface);border-radius:var(--radius-lg);box-shadow:0 8px 30px rgba(0,0,0,.14);width:100%;max-width:560px;max-height:90vh;overflow-y:auto;animation:slideUp .18s}
+.modal-lg{max-width:720px}
+.modal-hdr{display:flex;align-items:center;justify-content:space-between;padding:18px 22px 14px;border-bottom:1px solid var(--border)}
+.modal-title{font-weight:600;font-size:.97rem;color:var(--navy)}
+.modal-body{padding:22px}
+.modal-ftr{padding:14px 22px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:9px}
+/* Toast */
+.toasts{position:fixed;bottom:22px;right:22px;z-index:999;display:flex;flex-direction:column;gap:7px}
+.toast{background:var(--navy);color:#fff;padding:11px 16px;border-radius:var(--radius);font-size:.83rem;display:flex;align-items:center;gap:9px;box-shadow:var(--shadow-md);animation:slideInR .18s;min-width:240px;max-width:360px}
+.toast.ok{background:var(--green)}.toast.err{background:var(--red)}.toast.warn{background:var(--yellow);color:#fff}
+/* Progress */
+.progress-bar{height:9px;background:var(--border);border-radius:99px;overflow:hidden}
+.progress-fill{height:100%;background:var(--green);border-radius:99px;transition:width .3s}
+/* Page header */
+.page-hdr{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:20px;gap:14px;flex-wrap:wrap}
+.page-hdr h1{font-size:1.25rem;font-weight:700;color:var(--navy)}
+.page-hdr p{font-size:.82rem;color:var(--text-soft);margin-top:2px}
+.page-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start}
+/* Misc */
+.mono{font-family:'JetBrains Mono',monospace;font-size:.8rem}
+.bold{font-weight:700}.soft{color:var(--text-soft)}.small{font-size:.78rem}
+.flex{display:flex}.gap-2{gap:8px}.gap-3{gap:12px}.items-center{align-items:center}
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.mt-2{margin-top:8px}.mt-3{margin-top:12px}.mb-3{margin-bottom:12px}
+.empty{text-align:center;padding:44px 22px;color:var(--text-soft)}
+.empty-icon{font-size:2.2rem;margin-bottom:10px}
+.empty h3{font-size:.95rem;color:var(--text-mid);margin-bottom:5px}
+.spinner{width:28px;height:28px;border:3px solid var(--border);border-top-color:var(--navy-mid);border-radius:50%;animation:spin .65s linear infinite;margin:0 auto}
+.loading{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:52px;color:var(--text-soft);font-size:.85rem}
+.divider{border:none;border-top:1px solid var(--border);margin:16px 0}
+/* Row highlight */
+tr.row-verde td:first-child{border-left:3px solid var(--green)}
+tr.row-amarelo td:first-child{border-left:3px solid var(--yellow)}
+tr.row-vermelho td:first-child{border-left:3px solid var(--red)}
+/* Animations */
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes slideUp{from{transform:translateY(18px);opacity:0}to{transform:translateY(0);opacity:1}}
+@keyframes slideInR{from{transform:translateX(55px);opacity:0}to{transform:translateX(0);opacity:1}}
+@keyframes spin{to{transform:rotate(360deg)}}
+/* Responsive */
+@media(max-width:860px){
+  .sidebar{transform:translateX(-100%)}
+  .sidebar.open{transform:translateX(0)}
+  .main{margin-left:0}
+  .hamburger{display:flex}
+  .grid-2{grid-template-columns:1fr}
+  .page{padding:14px}
+  .stats-grid{grid-template-columns:1fr 1fr}
+}
+@media(max-width:480px){
+  .stats-grid{grid-template-columns:1fr}
+  .modal{max-height:100vh;border-radius:0}
+  .overlay{padding:0;align-items:flex-end}
+}
+</style>
+</head>
+<body>
+<div class="shell">
+  <!-- SIDEBAR -->
+  <aside class="sidebar" id="sidebar">
+    <div class="logo">
+      <div class="logo-icon">⚡</div>
+      <div class="logo-text">CaboStock<small>Controle de Inventário</small></div>
+    </div>
+    <nav class="nav">
+      <div class="nav-section">Principal</div>
+      <div class="nav-item active" data-page="dashboard"><span class="nav-icon">◉</span>Dashboard</div>
+      <div class="nav-section">Operação</div>
+      <div class="nav-item" data-page="inventario"><span class="nav-icon">📋</span>Inventário Semanal</div>
+      <div class="nav-item" data-page="historico"><span class="nav-icon">📅</span>Histórico</div>
+      <div class="nav-section">Compras</div>
+      <div class="nav-item" data-page="compras"><span class="nav-icon">🛒</span>Sugestão de Compra</div>
+      <div class="nav-section">Cadastros</div>
+      <div class="nav-item" data-page="materias"><span class="nav-icon">🔩</span>Matérias-Primas</div>
+      <div class="nav-section">Relatórios</div>
+      <div class="nav-item" data-page="relatorios"><span class="nav-icon">📊</span>Relatórios</div>
+    </nav>
+    <div class="sidebar-footer">CaboStock v1.0 · localStorage</div>
+  </aside>
+
+  <!-- MAIN -->
+  <div class="main">
+    <header class="topbar">
+      <div class="flex items-center gap-2">
+        <button class="hamburger" id="hamburger">☰</button>
+        <span class="topbar-title" id="topbar-title">Dashboard</span>
+      </div>
+      <span class="topbar-date" id="topbar-date"></span>
+    </header>
+    <div class="page" id="page-content"></div>
+  </div>
+</div>
+
+<!-- TOASTS -->
+<div class="toasts" id="toasts"></div>
+
+<script>
+// ═══════════════════════════════════════════════════
+// STORAGE
+// ═══════════════════════════════════════════════════
+const DB = {
+  get(k){ try{ return JSON.parse(localStorage.getItem(k)||'null') }catch{return null} },
+  set(k,v){ localStorage.setItem(k,JSON.stringify(v)) },
+  getMPs(){ return this.get('cs_mps')||[] },
+  setMPs(v){ this.set('cs_mps',v) },
+  getInvs(){ return this.get('cs_invs')||[] },
+  setInvs(v){ this.set('cs_invs',v) },
+};
+
+// Seed data se vazio
+if(DB.getMPs().length===0){
+  DB.setMPs([
+    {id:uid(),codigo:'MP-001',nome:'Fio de Cobre 1,5mm²',un:'kg',min:500,ideal:2000,lead:14,fornecedor:'Copper Brasil Ltda',obs:'Cobre eletrolítico grau A',ativo:true},
+    {id:uid(),codigo:'MP-002',nome:'Fio de Cobre 2,5mm²',un:'kg',min:800,ideal:3000,lead:14,fornecedor:'Copper Brasil Ltda',obs:'',ativo:true},
+    {id:uid(),codigo:'MP-003',nome:'Fio de Cobre 4mm²',un:'kg',min:400,ideal:1500,lead:14,fornecedor:'Copper Brasil Ltda',obs:'',ativo:true},
+    {id:uid(),codigo:'MP-004',nome:'Fio de Cobre 6mm²',un:'kg',min:300,ideal:1200,lead:14,fornecedor:'Copper Brasil Ltda',obs:'',ativo:true},
+    {id:uid(),codigo:'MP-005',nome:'Fio de Alumínio 16mm²',un:'kg',min:200,ideal:800,lead:21,fornecedor:'AlumBras S.A.',obs:'',ativo:true},
+    {id:uid(),codigo:'MP-006',nome:'PVC Flexível Preto',un:'kg',min:300,ideal:1200,lead:10,fornecedor:'Polímeros Nacionais',obs:'Grau elétrico 70°C',ativo:true},
+    {id:uid(),codigo:'MP-007',nome:'PVC Flexível Branco',un:'kg',min:200,ideal:800,lead:10,fornecedor:'Polímeros Nacionais',obs:'',ativo:true},
+    {id:uid(),codigo:'MP-008',nome:'PVC Flexível Vermelho',un:'kg',min:200,ideal:800,lead:10,fornecedor:'Polímeros Nacionais',obs:'',ativo:true},
+    {id:uid(),codigo:'MP-009',nome:'PVC Flexível Verde',un:'kg',min:150,ideal:600,lead:10,fornecedor:'Polímeros Nacionais',obs:'',ativo:true},
+    {id:uid(),codigo:'MP-010',nome:'PVC Flexível Azul',un:'kg',min:150,ideal:600,lead:10,fornecedor:'Polímeros Nacionais',obs:'',ativo:true},
+    {id:uid(),codigo:'MP-011',nome:'XLPE 0,6/1kV',un:'kg',min:250,ideal:1000,lead:21,fornecedor:'Isolamentos Brasil',obs:'Isolamento termofixo',ativo:true},
+    {id:uid(),codigo:'MP-012',nome:'Bandagem de PVC',un:'rolo',min:100,ideal:400,lead:7,fornecedor:'Embalagens Técnicas',obs:'',ativo:true},
+    {id:uid(),codigo:'MP-013',nome:'Talco Industrial',un:'kg',min:50,ideal:200,lead:7,fornecedor:'Químicos do Brasil',obs:'',ativo:true},
+    {id:uid(),codigo:'MP-014',nome:'Fita Mylar Aluminizada',un:'kg',min:80,ideal:300,lead:14,fornecedor:'Materiais Técnicos SA',obs:'',ativo:true},
+    {id:uid(),codigo:'MP-015',nome:'Malha de Aço Galvanizado',un:'kg',min:100,ideal:400,lead:14,fornecedor:'Aços Especiais Ltda',obs:'',ativo:true},
+  ]);
+}
+
+function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7) }
+function fmt(n,d=1){ if(n==null||isNaN(n))return'—'; return Number(n).toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d}) }
+function fmtDate(s){ if(!s)return'—'; return new Date(s+'T12:00:00').toLocaleDateString('pt-BR') }
+function today(){ return new Date().toISOString().split('T')[0] }
+function weekNum(d){ const dt=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())); const day=dt.getUTCDay()||7; dt.setUTCDate(dt.getUTCDate()+4-day); const ys=new Date(Date.UTC(dt.getUTCFullYear(),0,1)); return Math.ceil((((dt-ys)/86400000)+1)/7) }
+
+// ═══════════════════════════════════════════════════
+// TOAST
+// ═══════════════════════════════════════════════════
+function toast(msg,type='ok',ms=3200){
+  const c=document.getElementById('toasts');
+  const el=document.createElement('div');
+  const icons={ok:'✓',err:'✕',warn:'⚠'};
+  el.className=`toast ${type}`;
+  el.innerHTML=`<span>${icons[type]||'ℹ'}</span><span>${msg}</span>`;
+  c.appendChild(el);
+  setTimeout(()=>el.remove(),ms);
+}
+
+// ═══════════════════════════════════════════════════
+// CONSUMPTION CALC
+// ═══════════════════════════════════════════════════
+function calcConsumo(mpId, nSemanas=8){
+  const invs = DB.getInvs()
+    .filter(i=>i.status==='finalizado')
+    .sort((a,b)=>a.data.localeCompare(b.data));
+
+  const periodos=[];
+  for(let i=1;i<invs.length;i++){
+    const ant=invs[i-1], cur=invs[i];
+    const itAnt=ant.itens.find(x=>x.mpId===mpId);
+    const itCur=cur.itens.find(x=>x.mpId===mpId);
+    if(itAnt?.qtd==null||itCur?.qtd==null) continue;
+    const dias=(new Date(cur.data)-new Date(ant.data))/86400000;
+    if(dias<=0) continue;
+    const consumo=Math.max(0, itAnt.qtd - itCur.qtd);
+    const semana=consumo/dias*7;
+    periodos.push({data:cur.data,consumo,dias,semana,estoqueNaData:itCur.qtd});
+  }
+
+  const recentes = periodos.slice(-nSemanas);
+  const media = recentes.length>0 ? recentes.reduce((s,p)=>s+p.semana,0)/recentes.length : 0;
+  return {periodos, mediaSemanal: media, mediaMensal: media*4.33};
+}
+
+function calcDashboard(cobMeta=6){
+  const mps = DB.getMPs().filter(m=>m.ativo);
+  const invs = DB.getInvs().filter(i=>i.status==='finalizado').sort((a,b)=>b.data.localeCompare(a.data));
+  const ultimo = invs[0]||null;
+
+  return mps.map(mp=>{
+    const estoqueAtual = ultimo ? (ultimo.itens.find(x=>x.mpId===mp.id)?.qtd??0) : 0;
+    const {mediaSemanal, mediaMensal, periodos} = calcConsumo(mp.id);
+    const cobertura = mediaSemanal>0 ? estoqueAtual/mediaSemanal : null;
+    const coberturaDias = cobertura!=null ? Math.round(cobertura*7) : null;
+
+    let status='verde';
+    if(estoqueAtual<mp.min) status='vermelho';
+    else if(cobertura!=null&&cobertura<2) status='vermelho';
+    else if(cobertura!=null&&cobertura<4) status='amarelo';
+    else if(estoqueAtual<mp.min*1.5) status='amarelo';
+
+    const sugestao = mediaSemanal>0 ? Math.max(0,Math.round((mediaSemanal*cobMeta - estoqueAtual)*100)/100) : 0;
+    let dataRuptura=null;
+    if(mediaSemanal>0){ const d=new Date(); d.setDate(d.getDate()+Math.floor((estoqueAtual/mediaSemanal)*7)); dataRuptura=d.toISOString().split('T')[0] }
+
+    // Tendência
+    let tendencia=null;
+    if(periodos.length>=4){
+      const h1=periodos.slice(0,Math.floor(periodos.length/2)).reduce((s,p)=>s+p.semana,0)/Math.floor(periodos.length/2);
+      const h2=periodos.slice(Math.floor(periodos.length/2)).reduce((s,p)=>s+p.semana,0)/(periodos.length-Math.floor(periodos.length/2));
+      if(h2>h1*1.1) tendencia='↑';
+      else if(h2<h1*0.9) tendencia='↓';
+      else tendencia='→';
+    }
+
+    return {...mp,estoqueAtual,mediaSemanal,mediaMensal,cobertura,coberturaDias,status,sugestao,dataRuptura,tendencia,periodos,numPeriodos:periodos.length};
+  });
+}
+
+// ═══════════════════════════════════════════════════
+// ROUTER
+// ═══════════════════════════════════════════════════
+let currentPage='dashboard';
+let currentInvId=null;
+
+const pageTitles={dashboard:'Dashboard',inventario:'Inventário Semanal',historico:'Histórico',compras:'Sugestão de Compra',materias:'Matérias-Primas',relatorios:'Relatórios',inv_detalhe:'Inventário — Contagem'};
+
+function navigate(page, extra={}){
+  currentPage=page;
+  if(extra.invId) currentInvId=extra.invId;
+  document.querySelectorAll('.nav-item').forEach(el=>{
+    el.classList.toggle('active', el.dataset.page===page||(page==='inv_detalhe'&&el.dataset.page==='inventario'));
+  });
+  document.getElementById('topbar-title').textContent=pageTitles[page]||'CaboStock';
+  // close sidebar on mobile
+  document.getElementById('sidebar').classList.remove('open');
+  render();
+}
+
+function render(){
+  const el=document.getElementById('page-content');
+  const pages={
+    dashboard: renderDashboard,
+    inventario: renderInventario,
+    historico: renderHistorico,
+    compras: renderCompras,
+    materias: renderMaterias,
+    relatorios: renderRelatorios,
+    inv_detalhe: renderInvDetalhe,
+  };
+  el.innerHTML = (pages[currentPage]||renderDashboard)();
+  bindEvents();
+}
+
+// ═══════════════════════════════════════════════════
+// DASHBOARD
+// ═══════════════════════════════════════════════════
+function renderDashboard(){
+  const mps=DB.getMPs().filter(m=>m.ativo);
+  const invs=DB.getInvs().filter(i=>i.status==='finalizado').sort((a,b)=>b.data.localeCompare(a.data));
+  const ultimo=invs[0];
+
+  if(!ultimo) return `
+    <div class="page-hdr"><div><h1>Dashboard</h1><p>Visão geral do inventário</p></div></div>
+    <div class="card"><div class="empty"><div class="empty-icon">📋</div><h3>Nenhum inventário ainda</h3><p>Realize o primeiro inventário para ver as métricas.</p>
+    <button class="btn btn-primary mt-3" onclick="navigate('inventario')">➕ Iniciar inventário</button></div></div>`;
+
+  const dados=calcDashboard();
+  const abaixoMin=dados.filter(d=>d.estoqueAtual<d.min).length;
+  const criticos=dados.filter(d=>d.status==='vermelho').length;
+  const atencao=dados.filter(d=>d.status==='amarelo').length;
+  const ok=dados.filter(d=>d.status==='verde').length;
+
+  const top10=[...dados].filter(d=>d.mediaSemanal>0).sort((a,b)=>b.mediaSemanal-a.mediaSemanal).slice(0,10);
+  const maxBar=top10[0]?.mediaSemanal||1;
+
+  return `
+  <div class="page-hdr">
+    <div><h1>Dashboard</h1><p>Último inventário: ${fmtDate(ultimo.data)}</p></div>
+    <div class="page-actions">
+      <button class="btn btn-outline" onclick="navigate('inventario')">📋 Novo Inventário</button>
+      <button class="btn btn-copper" onclick="navigate('compras')">🛒 Ver Compras</button>
+    </div>
+  </div>
+  <div class="stats-grid">
+    <div class="stat accent"><div class="stat-label">Itens cadastrados</div><div class="stat-val">${mps.length}</div><div class="stat-sub">matérias-primas ativas</div></div>
+    <div class="stat"><div class="stat-label">🔴 Críticos</div><div class="stat-val ${criticos>0?'red':''}">${criticos}</div><div class="stat-sub">risco de ruptura</div></div>
+    <div class="stat"><div class="stat-label">🟡 Atenção</div><div class="stat-val ${atencao>0?'yellow':''}">${atencao}</div><div class="stat-sub">cobertura baixa</div></div>
+    <div class="stat"><div class="stat-label">🟢 OK</div><div class="stat-val ${ok===mps.length?'green':''}">${ok}</div><div class="stat-sub">estoque suficiente</div></div>
+  </div>
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-header"><div class="card-title">📊 Status do Estoque</div></div>
+      <div class="card-body">
+        ${[['🔴 Vermelho (crítico)',criticos,'var(--red)'],['🟡 Amarelo (atenção)',atencao,'var(--yellow)'],['🟢 Verde (OK)',ok,'var(--green)']].map(([l,v,c])=>`
+        <div class="mb-3"><div class="flex items-center" style="justify-content:space-between;margin-bottom:4px">
+          <span class="small">${l}</span><span class="mono bold" style="color:${c}">${v}</span>
+        </div><div class="cov-bar"><div class="cov-fill" style="width:${mps.length?Math.round(v/mps.length*100):0}%;background:${c}"></div></div></div>`).join('')}
+        <button class="btn btn-sm btn-outline mt-2" onclick="navigate('compras')">Ver semáforo completo →</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header"><div class="card-title">🔥 Top 10 Mais Consumidos</div><span class="small soft">consumo médio/sem</span></div>
+      <div class="card-body" style="padding:14px 18px">
+        ${top10.length===0?`<p class="soft small">Realize ao menos 2 inventários para ver o consumo.</p>`:
+          top10.map((d,i)=>`
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:9px">
+            <span class="mono small" style="width:54px;color:var(--text-soft)">${d.codigo}</span>
+            <div style="flex:1"><div class="cov-bar" style="height:16px;border-radius:4px"><div style="height:100%;border-radius:4px;background:${i<3?'var(--copper)':'var(--navy-mid)'};width:${Math.round(d.mediaSemanal/maxBar*100)}%;display:flex;align-items:center;padding:0 6px"><span style="font-size:.68rem;color:#fff;white-space:nowrap;overflow:hidden">${fmt(d.mediaSemanal,1)} ${d.un}/sem</span></div></div></div>
+          </div>`).join('')}
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-header"><div class="card-title">⚡ Acesso Rápido</div></div>
+    <div class="card-body flex gap-2" style="flex-wrap:wrap">
+      <button class="btn btn-primary" onclick="navigate('inventario')">📋 Novo Inventário Semanal</button>
+      <button class="btn btn-copper" onclick="navigate('compras')">🛒 Sugestão de Compra</button>
+      <button class="btn btn-outline" onclick="navigate('historico')">📅 Ver Histórico</button>
+      <button class="btn btn-outline" onclick="navigate('materias')">🔩 Matérias-Primas</button>
+      <button class="btn btn-outline" onclick="navigate('relatorios')">📊 Relatórios</button>
+    </div>
+  </div>`;
+}
+
+// ═══════════════════════════════════════════════════
+// INVENTÁRIO
+// ═══════════════════════════════════════════════════
+function renderInventario(){
+  const invs=DB.getInvs().sort((a,b)=>b.data.localeCompare(a.data));
+  return `
+  <div class="page-hdr">
+    <div><h1>Inventário Semanal</h1><p>Crie e preencha inventários físicos</p></div>
+    <button class="btn btn-primary" onclick="openNovoInv()">➕ Novo Inventário</button>
+  </div>
+  <div class="card">
+    <div class="card-header"><div class="card-title">📋 Inventários</div><span class="small soft">${invs.length} registros</span></div>
+    ${invs.length===0?`<div class="empty"><div class="empty-icon">📋</div><h3>Nenhum inventário</h3><p>Clique em "Novo Inventário" para começar</p></div>`:
+    `<div class="tbl-wrap"><table>
+      <thead><tr><th>Data</th><th>Semana</th><th>Status</th><th class="tc">Itens</th><th class="tc">Progresso</th><th>Obs.</th><th>Ações</th></tr></thead>
+      <tbody>${invs.map(inv=>{
+        const cont=inv.itens.filter(x=>x.qtd!=null).length;
+        const pct=inv.itens.length>0?Math.round(cont/inv.itens.length*100):0;
+        return `<tr>
+          <td class="bold">${fmtDate(inv.data)}</td>
+          <td class="mono soft">Sem ${inv.semana}/${inv.ano}</td>
+          <td><span class="badge ${inv.status==='finalizado'?'navy':'gray'}">${inv.status==='finalizado'?'✓ Finalizado':'✏️ Rascunho'}</span></td>
+          <td class="tc mono">${inv.itens.length}</td>
+          <td class="tc"><span class="mono small">${cont}/${inv.itens.length} (${pct}%)</span>
+            <div class="cov-bar" style="width:70px;margin:3px auto 0"><div class="cov-fill verde" style="width:${pct}%"></div></div></td>
+          <td class="soft small">${inv.obs||'—'}</td>
+          <td><div class="flex gap-2">
+            <button class="btn btn-sm btn-primary" onclick="navigate('inv_detalhe',{invId:'${inv.id}'})">${inv.status==='rascunho'?'✏️ Editar':'👁 Ver'}</button>
+            ${inv.status==='rascunho'?`<button class="btn btn-sm btn-danger" onclick="excluirInv('${inv.id}')">🗑</button>`:''}
+          </div></td>
+        </tr>`;
+      }).join('')}</tbody>
+    </table></div>`}
+  </div>
+  <div id="modal-inv-novo"></div>`;
+}
+
+function openNovoInv(){
+  document.getElementById('modal-inv-novo').innerHTML=`
+  <div class="overlay" onclick="closeModal('modal-inv-novo')">
+    <div class="modal" onclick="event.stopPropagation()">
+      <div class="modal-hdr"><span class="modal-title">📋 Novo Inventário</span>
+        <button class="btn btn-sm btn-outline" onclick="closeModal('modal-inv-novo')">✕</button></div>
+      <div class="modal-body">
+        <div class="form-group"><label class="form-label req">Data da conferência</label>
+          <input type="date" class="form-control" id="inv-data" value="${today()}"></div>
+        <div class="form-group"><label class="form-label">Responsável</label>
+          <input class="form-control" id="inv-resp" placeholder="Nome do responsável"></div>
+        <div class="form-group"><label class="form-label">Observações</label>
+          <textarea class="form-control" id="inv-obs" placeholder="Observações gerais..."></textarea></div>
+        <div style="background:var(--surface-2);padding:11px 13px;border-radius:8px;font-size:.8rem;color:var(--text-mid)">
+          ℹ️ O sistema carregará automaticamente todas as matérias-primas ativas para preenchimento.</div>
+      </div>
+      <div class="modal-ftr">
+        <button class="btn btn-outline" onclick="closeModal('modal-inv-novo')">Cancelar</button>
+        <button class="btn btn-primary" onclick="criarInv()">✓ Criar Inventário</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function criarInv(){
+  const data=document.getElementById('inv-data').value;
+  const resp=document.getElementById('inv-resp').value.trim();
+  const obs=document.getElementById('inv-obs').value.trim();
+  if(!data){ toast('Informe a data','warn'); return; }
+
+  const invs=DB.getInvs();
+  if(invs.find(i=>i.data===data)){ toast('Já existe um inventário nessa data','warn'); return; }
+
+  const mps=DB.getMPs().filter(m=>m.ativo);
+  const d=new Date(data+'T12:00:00');
+  const inv={
+    id:uid(), data, semana:weekNum(d), ano:d.getFullYear(),
+    status:'rascunho', obs, resp,
+    criadoEm:new Date().toISOString(),
+    itens: mps.map(mp=>({mpId:mp.id, qtd:null, obs:''}))
+  };
+  invs.push(inv);
+  DB.setInvs(invs);
+  toast('Inventário criado!','ok');
+  navigate('inv_detalhe',{invId:inv.id});
+}
+
+function excluirInv(id){
+  if(!confirm('Excluir este rascunho?')) return;
+  DB.setInvs(DB.getInvs().filter(i=>i.id!==id||i.status!=='rascunho'));
+  toast('Excluído','ok');
+  render();
+}
+
+// ═══════════════════════════════════════════════════
+// INVENTÁRIO DETALHE
+// ═══════════════════════════════════════════════════
+let invBusca='';
+function renderInvDetalhe(){
+  const inv=DB.getInvs().find(i=>i.id===currentInvId);
+  if(!inv) return `<div class="empty"><h3>Inventário não encontrado</h3></div>`;
+  const mps=DB.getMPs().filter(m=>m.ativo);
+  const finalizado=inv.status==='finalizado';
+  const cont=inv.itens.filter(x=>x.qtd!=null).length;
+  const pct=inv.itens.length>0?Math.round(cont/inv.itens.length*100):0;
+
+  const itensFull=inv.itens.map(it=>{
+    const mp=mps.find(m=>m.id===it.mpId)||DB.getMPs().find(m=>m.id===it.mpId);
+    return mp?{...it,mp}:null;
+  }).filter(Boolean).filter(it=>!invBusca||it.mp.nome.toLowerCase().includes(invBusca.toLowerCase())||it.mp.codigo.toLowerCase().includes(invBusca.toLowerCase()));
+
+  return `
+  <div class="page-hdr">
+    <div>
+      <div class="flex items-center gap-2 mb-3">
+        <button class="btn btn-sm btn-outline" onclick="navigate('inventario')">← Voltar</button>
+        <span class="badge ${finalizado?'navy':'copper'}">${finalizado?'✓ Finalizado':'✏️ Em andamento'}</span>
+      </div>
+      <h1>Inventário — ${fmtDate(inv.data)}</h1>
+      <p>Semana ${inv.semana}/${inv.ano}${inv.resp?' · Responsável: '+inv.resp:''}</p>
+    </div>
+    <div class="page-actions">
+      ${!finalizado?`
+        <button class="btn btn-outline" onclick="salvarInv()">💾 Salvar</button>
+        <button class="btn btn-copper" onclick="finalizarInv()">✓ Finalizar</button>`:''}
+      <button class="btn btn-outline" onclick="exportInvExcel('${inv.id}')">📥 Excel</button>
+    </div>
+  </div>
+  <div class="card mb-3" style="padding:14px 18px">
+    <div class="flex items-center" style="justify-content:space-between;margin-bottom:7px">
+      <span style="font-weight:600;font-size:.88rem">Progresso da contagem</span>
+      <span class="mono bold">${cont} / ${inv.itens.length} (${pct}%)</span>
+    </div>
+    <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
+  </div>
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">📦 Matérias-Primas</div>
+      <input class="form-control" style="max-width:250px" placeholder="🔍 Buscar..." id="inv-busca" value="${invBusca}" oninput="invBusca=this.value;render()">
+    </div>
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>Código</th><th>Produto</th><th class="tc">UN</th><th class="tr">Est. Mínimo</th><th class="tr">Est. Ideal</th><th class="tc">Qtd. Contada</th><th class="tc">Status</th></tr></thead>
+      <tbody>
+        ${itensFull.map(it=>{
+          const qtd=it.qtd;
+          const hasVal=qtd!=null&&qtd!=='';
+          const qtdN=hasVal?parseFloat(qtd):null;
+          const isLow=hasVal&&qtdN<it.mp.min;
+          const isOk=hasVal&&qtdN>=it.mp.min;
+          let badge='';
+          if(hasVal){
+            if(qtdN===0) badge='<span class="badge vermelho">Zerado</span>';
+            else if(qtdN<it.mp.min) badge='<span class="badge vermelho">Abaixo min.</span>';
+            else if(qtdN<it.mp.ideal) badge='<span class="badge amarelo">Atenção</span>';
+            else badge='<span class="badge verde">OK</span>';
+          }
+          return `<tr>
+            <td class="mono">${it.mp.codigo}</td>
+            <td style="font-weight:500">${it.mp.nome}</td>
+            <td class="tc soft">${it.mp.un}</td>
+            <td class="tr mono">${fmt(it.mp.min,0)}</td>
+            <td class="tr mono">${fmt(it.mp.ideal,0)}</td>
+            <td class="tc">${finalizado
+              ? `<span class="mono bold">${hasVal?fmt(qtdN,2):'—'}</span>`
+              : `<input type="number" min="0" step="0.001" class="qty-inp${isOk?' filled':''}${isLow?' low':''}"
+                  value="${qtd??''}" placeholder="0"
+                  data-mpid="${it.mpId}"
+                  oninput="updateQty('${inv.id}','${it.mpId}',this.value)"
+                  onfocus="this.select()">`
+            }</td>
+            <td class="tc">${badge||'<span class="soft small">—</span>'}</td>
+          </tr>`;
+        }).join('')}
+      </tbody>
+    </table></div>
+    ${itensFull.length===0?`<div class="empty" style="padding:32px"><div class="empty-icon">🔍</div><h3>Nenhum item encontrado</h3></div>`:''}
+  </div>`;
+}
+
+function updateQty(invId,mpId,val){
+  const invs=DB.getInvs();
+  const inv=invs.find(i=>i.id===invId);
+  if(!inv) return;
+  const it=inv.itens.find(x=>x.mpId===mpId);
+  if(!it) return;
+  it.qtd=val===''?null:parseFloat(val);
+  DB.setInvs(invs);
+  // update progress bar without full re-render
+  const cont=inv.itens.filter(x=>x.qtd!=null).length;
+  const pct=inv.itens.length>0?Math.round(cont/inv.itens.length*100):0;
+  const pb=document.querySelector('.progress-fill');
+  const pts=document.querySelector('.mono.bold');
+  if(pb) pb.style.width=pct+'%';
+  if(pts) pts.textContent=`${cont} / ${inv.itens.length} (${pct}%)`;
+}
+
+function salvarInv(){
+  toast('Dados salvos automaticamente no navegador','ok');
+}
+
+function finalizarInv(){
+  const inv=DB.getInvs().find(i=>i.id===currentInvId);
+  if(!inv) return;
+  const cont=inv.itens.filter(x=>x.qtd!=null).length;
+  if(cont===0){ toast('Informe ao menos uma quantidade antes de finalizar','warn'); return; }
+  if(!confirm(`Finalizar inventário? ${inv.itens.length-cont} item(s) sem contagem ficarão em branco.`)) return;
+  const invs=DB.getInvs();
+  const idx=invs.findIndex(i=>i.id===currentInvId);
+  invs[idx].status='finalizado';
+  invs[idx].finalizadoEm=new Date().toISOString();
+  DB.setInvs(invs);
+  toast('Inventário finalizado!','ok');
+  navigate('inventario');
+}
+
+// ═══════════════════════════════════════════════════
+// HISTÓRICO
+// ═══════════════════════════════════════════════════
+function renderHistorico(){
+  const invs=DB.getInvs().sort((a,b)=>b.data.localeCompare(a.data));
+  const fins=invs.filter(i=>i.status==='finalizado');
+  const rascs=invs.filter(i=>i.status==='rascunho');
+
+  const tbl=(list,titulo)=>`
+  <div class="card">
+    <div class="card-header"><div class="card-title">${titulo}</div><span class="small soft">${list.length} registros</span></div>
+    ${list.length===0?`<div class="empty" style="padding:28px"><p class="soft">Nenhum registro</p></div>`:`
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>Data</th><th>Semana</th><th class="tc">Itens</th><th class="tc">Contados</th><th>Obs.</th><th>Status</th><th>Ações</th></tr></thead>
+      <tbody>${list.map(inv=>{
+        const cont=inv.itens.filter(x=>x.qtd!=null).length;
+        const pct=inv.itens.length>0?Math.round(cont/inv.itens.length*100):0;
+        return `<tr>
+          <td class="bold">${fmtDate(inv.data)}</td>
+          <td class="mono soft">Sem ${inv.semana}/${inv.ano}</td>
+          <td class="tc mono">${inv.itens.length}</td>
+          <td class="tc"><span class="mono small">${cont}/${inv.itens.length} (${pct}%)</span>
+            <div class="cov-bar" style="width:70px;margin:3px auto 0"><div class="cov-fill verde" style="width:${pct}%"></div></div></td>
+          <td class="soft small">${inv.obs||'—'}</td>
+          <td><span class="badge ${inv.status==='finalizado'?'navy':'gray'}">${inv.status==='finalizado'?'✓ Finalizado':'✏️ Rascunho'}</span></td>
+          <td><div class="flex gap-2">
+            <button class="btn btn-sm btn-outline" onclick="navigate('inv_detalhe',{invId:'${inv.id}'})">👁 Ver</button>
+            ${inv.status==='finalizado'?`<button class="btn btn-sm btn-outline" onclick="exportInvExcel('${inv.id}')">📥</button>`:''}
+          </div></td>
+        </tr>`;
+      }).join('')}</tbody>
+    </table></div>`}
+  </div>`;
+
+  return `
+  <div class="page-hdr">
+    <div><h1>Histórico de Inventários</h1><p>${fins.length} finalizados · ${rascs.length} rascunhos</p></div>
+    <button class="btn btn-primary" onclick="navigate('inventario')">➕ Novo Inventário</button>
+  </div>
+  ${rascs.length>0?tbl(rascs,'✏️ Rascunhos em aberto'):''}
+  ${tbl(fins,'✓ Inventários Finalizados')}`;
+}
+
+// ═══════════════════════════════════════════════════
+// COMPRAS
+// ═══════════════════════════════════════════════════
+let cobMeta=6, filtroStatus='todos', comprasBusca='', modalConsumoId=null;
+
+function renderCompras(){
+  const dados=calcDashboard(cobMeta);
+  const filtrados=dados.filter(d=>{
+    if(filtroStatus!=='todos'&&d.status!==filtroStatus) return false;
+    if(comprasBusca&&!d.nome.toLowerCase().includes(comprasBusca.toLowerCase())&&!d.codigo.toLowerCase().includes(comprasBusca.toLowerCase())) return false;
+    return true;
+  });
+  const vermelho=dados.filter(d=>d.status==='vermelho').length;
+  const amarelo=dados.filter(d=>d.status==='amarelo').length;
+  const verde=dados.filter(d=>d.status==='verde').length;
+  const precisam=dados.filter(d=>d.sugestao>0).length;
+
+  const invs=DB.getInvs().filter(i=>i.status==='finalizado');
+  const ultimoInv=invs.sort((a,b)=>b.data.localeCompare(a.data))[0];
+
+  return `
+  <div class="page-hdr">
+    <div><h1>Sugestão de Compras</h1><p>${ultimoInv?`Base: inventário de ${fmtDate(ultimoInv.data)}`:'Nenhum inventário finalizado'}</p></div>
+    <button class="btn btn-outline" onclick="exportComprasExcel()">📥 Exportar Excel</button>
+  </div>
+  <div class="stats-grid">
+    <div class="stat"><div class="stat-label">🔴 Críticos</div><div class="stat-val ${vermelho>0?'red':''}">${vermelho}</div><div class="stat-sub">risco de ruptura</div></div>
+    <div class="stat"><div class="stat-label">🟡 Atenção</div><div class="stat-val ${amarelo>0?'yellow':''}">${amarelo}</div><div class="stat-sub">cobertura baixa</div></div>
+    <div class="stat"><div class="stat-label">🟢 OK</div><div class="stat-val ${verde>0?'green':''}">${verde}</div><div class="stat-sub">estoque suficiente</div></div>
+    <div class="stat accent"><div class="stat-label">🛒 Precisam compra</div><div class="stat-val">${precisam}</div><div class="stat-sub">para meta de ${cobMeta} semanas</div></div>
+  </div>
+  <div class="card mb-3">
+    <div class="card-body flex gap-3 items-center" style="flex-wrap:wrap;padding:13px 18px">
+      <div class="flex items-center gap-2">
+        <span class="small bold soft" style="white-space:nowrap">Meta cobertura:</span>
+        ${[4,6,8,12].map(n=>`<button class="btn btn-sm ${cobMeta===n?'btn-primary':'btn-outline'}" onclick="cobMeta=${n};render()">${n} sem</button>`).join('')}
+      </div>
+      <div style="width:1px;height:28px;background:var(--border)"></div>
+      <div class="flex gap-2">
+        ${['todos','vermelho','amarelo','verde'].map(f=>`<button class="btn btn-sm ${filtroStatus===f?'btn-primary':'btn-outline'}" onclick="filtroStatus='${f}';render()">${f==='todos'?'Todos':f.charAt(0).toUpperCase()+f.slice(1)}</button>`).join('')}
+      </div>
+      <input class="form-control" style="max-width:210px;margin-left:auto" placeholder="🔍 Buscar..." value="${comprasBusca}" oninput="comprasBusca=this.value;render()">
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-header"><div class="card-title">📦 Posição de Estoque</div><span class="small soft">${filtrados.length} itens</span></div>
+    ${filtrados.length===0?`<div class="empty"><div class="empty-icon">📊</div><h3>Nenhum item</h3><p>Ajuste os filtros ou finalize um inventário.</p></div>`:`
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>Código</th><th>Produto</th><th class="tc">UN</th><th class="tr">Estoque</th><th class="tr">Consumo/sem</th><th class="tr">Consumo/mês</th><th style="min-width:120px">Cobertura</th><th class="tr">Lead</th><th class="tc">Status</th><th class="tr">Sugestão</th><th class="tc">Ruptura est.</th><th class="tc">Tend.</th><th></th></tr></thead>
+      <tbody>${filtrados.map(d=>{
+        const pct=d.cobertura!=null?Math.min(100,Math.round(d.cobertura/cobMeta*100)):100;
+        const statusLabel={verde:'OK',amarelo:'Atenção',vermelho:'Crítico'};
+        return `<tr class="row-${d.status}">
+          <td class="mono">${d.codigo}</td>
+          <td style="font-weight:500;max-width:180px">${d.nome}</td>
+          <td class="tc soft">${d.un}</td>
+          <td class="tr mono bold">${fmt(d.estoqueAtual,2)}</td>
+          <td class="tr mono">${d.mediaSemanal>0?fmt(d.mediaSemanal,2):'—'}</td>
+          <td class="tr mono">${d.mediaMensal>0?fmt(d.mediaMensal,2):'—'}</td>
+          <td><div style="min-width:110px">
+            <div class="flex items-center" style="justify-content:space-between;font-size:.76rem">
+              <span class="mono bold">${d.cobertura!=null?fmt(d.cobertura,1)+' sem':'—'}</span>
+              <span class="soft">${d.coberturaDias!=null?d.coberturaDias+'d':''}</span>
+            </div>
+            <div class="cov-bar"><div class="cov-fill ${d.status}" style="width:${pct}%"></div></div>
+          </div></td>
+          <td class="tr mono">${d.lead}d</td>
+          <td class="tc"><span class="badge ${d.status}">${statusLabel[d.status]}</span></td>
+          <td class="tr">${d.sugestao>0?`<span class="mono bold" style="color:${d.status==='vermelho'?'var(--red)':'var(--navy)'}">${fmt(d.sugestao,2)} ${d.un}</span>`:'<span class="soft small">—</span>'}</td>
+          <td class="tc small">${d.dataRuptura&&d.mediaSemanal>0?`<span style="color:${d.status==='vermelho'?'var(--red)':'var(--text-mid)'}">${fmtDate(d.dataRuptura)}</span>`:'<span class="soft">—</span>'}</td>
+          <td class="tc" style="font-size:1rem">${d.tendencia||'—'}</td>
+          <td><button class="btn btn-sm btn-outline" onclick="openConsumoModal('${d.id}')" title="Ver histórico">📈</button></td>
+        </tr>`;
+      }).join('')}</tbody>
+    </table></div>`}
+  </div>
+  <div style="margin-top:12px;display:flex;gap:14px;font-size:.76rem;color:var(--text-soft);flex-wrap:wrap">
+    <span>🟢 Verde: cobertura ≥ 4 sem e estoque ≥ mínimo</span>
+    <span>🟡 Amarelo: cobertura 2–4 sem ou abaixo de 1,5× mínimo</span>
+    <span>🔴 Vermelho: cobertura &lt; 2 sem ou abaixo do mínimo</span>
+  </div>
+  <div id="modal-consumo"></div>`;
+}
+
+function openConsumoModal(mpId){
+  const mp=DB.getMPs().find(m=>m.id===mpId);
+  if(!mp) return;
+  const {periodos,mediaSemanal,mediaMensal}=calcConsumo(mpId);
+
+  const max=periodos.length>0?Math.max(...periodos.map(p=>p.semana)):1;
+
+  document.getElementById('modal-consumo').innerHTML=`
+  <div class="overlay" onclick="closeModal('modal-consumo')">
+    <div class="modal modal-lg" onclick="event.stopPropagation()">
+      <div class="modal-hdr"><span class="modal-title">📈 Histórico — ${mp.codigo} · ${mp.nome}</span>
+        <button class="btn btn-sm btn-outline" onclick="closeModal('modal-consumo')">✕</button></div>
+      <div class="modal-body">
+        <div class="stats-grid" style="margin-bottom:16px">
+          <div class="stat"><div class="stat-label">Consumo médio/sem</div><div class="stat-val" style="font-size:1.3rem">${fmt(mediaSemanal,2)} ${mp.un}</div></div>
+          <div class="stat"><div class="stat-label">Consumo médio/mês</div><div class="stat-val" style="font-size:1.3rem">${fmt(mediaMensal,2)} ${mp.un}</div></div>
+          <div class="stat"><div class="stat-label">Períodos calculados</div><div class="stat-val" style="font-size:1.3rem">${periodos.length}</div></div>
+        </div>
+        ${periodos.length>0?`
+        <div class="mb-3">
+          <div class="small bold soft mb-3">Consumo semanal por período</div>
+          ${[...periodos].reverse().map(p=>`
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:7px">
+            <span class="mono small soft" style="width:80px">${fmtDate(p.data)}</span>
+            <div style="flex:1"><div class="cov-bar" style="height:18px;border-radius:4px"><div style="height:100%;border-radius:4px;background:var(--copper);width:${Math.round(p.semana/max*100)}%;display:flex;align-items:center;padding:0 6px">
+              <span style="font-size:.7rem;color:#fff;white-space:nowrap">${fmt(p.semana,2)} ${mp.un}/sem</span>
+            </div></div></div>
+          </div>`).join('')}
+        </div>
+        <div class="tbl-wrap"><table>
+          <thead><tr><th>Data</th><th class="tr">Estoque</th><th class="tr">Consumo</th><th class="tr">Dias</th><th class="tr">Consumo/sem</th></tr></thead>
+          <tbody>${[...periodos].reverse().map(p=>`<tr>
+            <td class="small">${fmtDate(p.data)}</td>
+            <td class="tr mono">${fmt(p.estoqueNaData,2)}</td>
+            <td class="tr mono">${fmt(p.consumo,2)}</td>
+            <td class="tr mono">${p.dias}</td>
+            <td class="tr mono bold">${fmt(p.semana,2)}</td>
+          </tr>`).join('')}</tbody>
+        </table></div>`:`<div class="empty" style="padding:28px"><p class="soft">Dados insuficientes. Realize ao menos 2 inventários finalizados.</p></div>`}
+      </div>
+    </div>
+  </div>`;
+}
+
+// ═══════════════════════════════════════════════════
+// MATÉRIAS-PRIMAS
+// ═══════════════════════════════════════════════════
+const UNS=['kg','g','metro','cm','peça','litro','ml','rolo','bobina','caixa','unidade'];
+let mpBusca='', mpModal=null;
+
+function renderMaterias(){
+  const lista=DB.getMPs().filter(m=>!mpBusca||m.nome.toLowerCase().includes(mpBusca.toLowerCase())||m.codigo.toLowerCase().includes(mpBusca.toLowerCase()));
+  const ativos=DB.getMPs().filter(m=>m.ativo).length;
+  return `
+  <div class="page-hdr">
+    <div><h1>Matérias-Primas</h1><p>${ativos} ativos · ${DB.getMPs().length-ativos} inativos</p></div>
+    <button class="btn btn-primary" onclick="openMpModal(null)">➕ Nova Matéria-Prima</button>
+  </div>
+  <div class="card">
+    <div class="card-header"><div class="card-title">🔩 Cadastro</div>
+      <input class="form-control" style="max-width:260px" placeholder="🔍 Buscar..." value="${mpBusca}" oninput="mpBusca=this.value;render()"></div>
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>Código</th><th>Nome</th><th>UN</th><th class="tr">Est. Mínimo</th><th class="tr">Est. Ideal</th><th class="tr">Lead</th><th>Fornecedor</th><th class="tc">Status</th><th>Ações</th></tr></thead>
+      <tbody>
+        ${lista.map(mp=>`<tr style="opacity:${mp.ativo?1:.5}">
+          <td class="mono">${mp.codigo}</td>
+          <td style="font-weight:500">${mp.nome}</td>
+          <td class="soft">${mp.un}</td>
+          <td class="tr mono">${fmt(mp.min,0)}</td>
+          <td class="tr mono">${fmt(mp.ideal,0)}</td>
+          <td class="tr mono">${mp.lead}d</td>
+          <td class="small soft">${mp.fornecedor||'—'}</td>
+          <td class="tc"><span class="badge ${mp.ativo?'verde':'gray'}">${mp.ativo?'Ativo':'Inativo'}</span></td>
+          <td><div class="flex gap-2">
+            <button class="btn btn-sm btn-outline" onclick="openMpModal('${mp.id}')">✏️</button>
+            ${mp.ativo
+              ?`<button class="btn btn-sm btn-danger" onclick="desativarMp('${mp.id}')">🗑</button>`
+              :`<button class="btn btn-sm btn-outline" onclick="reativarMp('${mp.id}')">↩️</button>`}
+          </div></td>
+        </tr>`).join('')}
+        ${lista.length===0?`<tr><td colspan="9"><div class="empty" style="padding:28px"><div class="empty-icon">🔍</div><h3>Nenhum item</h3></div></td></tr>`:''}
+      </tbody>
+    </table></div>
+  </div>
+  <div id="modal-mp"></div>`;
+}
+
+function openMpModal(id){
+  const mp=id?DB.getMPs().find(m=>m.id===id):null;
+  const f=mp||{id:'',codigo:'',nome:'',un:'kg',min:0,ideal:0,lead:7,fornecedor:'',obs:'',ativo:true};
+  document.getElementById('modal-mp').innerHTML=`
+  <div class="overlay" onclick="closeModal('modal-mp')">
+    <div class="modal" style="max-width:600px" onclick="event.stopPropagation()">
+      <div class="modal-hdr"><span class="modal-title">${mp?`✏️ Editar — ${mp.nome}`:'➕ Nova Matéria-Prima'}</span>
+        <button class="btn btn-sm btn-outline" onclick="closeModal('modal-mp')">✕</button></div>
+      <div class="modal-body">
+        <div class="form-row">
+          <div class="form-group"><label class="form-label req">Código</label>
+            <input class="form-control mono" id="mp-cod" placeholder="MP-001" value="${f.codigo}" style="text-transform:uppercase"></div>
+          <div class="form-group"><label class="form-label req">Unidade</label>
+            <select class="form-control" id="mp-un">${UNS.map(u=>`<option ${u===f.un?'selected':''}>${u}</option>`).join('')}</select></div>
+        </div>
+        <div class="form-group"><label class="form-label req">Nome do Produto</label>
+          <input class="form-control" id="mp-nome" placeholder="Ex: Fio de Cobre 2,5mm²" value="${f.nome}"></div>
+        <div class="form-row">
+          <div class="form-group"><label class="form-label req">Estoque Mínimo</label>
+            <input type="number" min="0" step="0.001" class="form-control" id="mp-min" value="${f.min}"></div>
+          <div class="form-group"><label class="form-label req">Estoque Ideal</label>
+            <input type="number" min="0" step="0.001" class="form-control" id="mp-ideal" value="${f.ideal}"></div>
+          <div class="form-group"><label class="form-label">Lead Time (dias)</label>
+            <input type="number" min="1" class="form-control" id="mp-lead" value="${f.lead}"></div>
+        </div>
+        <div class="form-group"><label class="form-label">Fornecedor Principal</label>
+          <input class="form-control" id="mp-forn" placeholder="Nome do fornecedor" value="${f.fornecedor||''}"></div>
+        <div class="form-group"><label class="form-label">Observações</label>
+          <textarea class="form-control" id="mp-obs">${f.obs||''}</textarea></div>
+        ${mp?`<label style="display:flex;align-items:center;gap:8px;font-size:.84rem;font-weight:500;cursor:pointer">
+          <input type="checkbox" id="mp-ativo" ${f.ativo?'checked':''}> Matéria-prima ativa</label>`:''}
+      </div>
+      <div class="modal-ftr">
+        <button class="btn btn-outline" onclick="closeModal('modal-mp')">Cancelar</button>
+        <button class="btn btn-primary" onclick="salvarMp('${f.id}')">✓ Salvar</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function salvarMp(id){
+  const cod=document.getElementById('mp-cod').value.trim().toUpperCase();
+  const nome=document.getElementById('mp-nome').value.trim();
+  if(!cod||!nome){ toast('Código e nome são obrigatórios','warn'); return; }
+
+  const mps=DB.getMPs();
+  const dup=mps.find(m=>m.codigo===cod&&m.id!==id);
+  if(dup){ toast('Código já existe','warn'); return; }
+
+  const dados={
+    codigo:cod, nome,
+    un:document.getElementById('mp-un').value,
+    min:parseFloat(document.getElementById('mp-min').value)||0,
+    ideal:parseFloat(document.getElementById('mp-ideal').value)||0,
+    lead:parseInt(document.getElementById('mp-lead').value)||7,
+    fornecedor:document.getElementById('mp-forn').value.trim(),
+    obs:document.getElementById('mp-obs').value.trim(),
+    ativo: id?document.getElementById('mp-ativo')?.checked??true : true,
+  };
+
+  if(id){
+    const idx=mps.findIndex(m=>m.id===id);
+    if(idx>=0) mps[idx]={...mps[idx],...dados};
+    toast('Atualizado','ok');
+  } else {
+    mps.push({id:uid(),...dados});
+    toast('Matéria-prima cadastrada','ok');
+  }
+  DB.setMPs(mps);
+  closeModal('modal-mp');
+  render();
+}
+
+function desativarMp(id){
+  const mp=DB.getMPs().find(m=>m.id===id);
+  if(!confirm(`Desativar "${mp?.nome}"?`)) return;
+  const mps=DB.getMPs();
+  const idx=mps.findIndex(m=>m.id===id);
+  if(idx>=0) mps[idx].ativo=false;
+  DB.setMPs(mps);
+  toast('Desativado','ok');
+  render();
+}
+
+function reativarMp(id){
+  const mps=DB.getMPs();
+  const idx=mps.findIndex(m=>m.id===id);
+  if(idx>=0) mps[idx].ativo=true;
+  DB.setMPs(mps);
+  toast('Reativado','ok');
+  render();
+}
+
+// ═══════════════════════════════════════════════════
+// RELATÓRIOS
+// ═══════════════════════════════════════════════════
+let relCob=6, relInvSel='';
+
+function renderRelatorios(){
+  const invs=DB.getInvs().filter(i=>i.status==='finalizado').sort((a,b)=>b.data.localeCompare(a.data));
+  if(!relInvSel&&invs.length>0) relInvSel=invs[0].id;
+  return `
+  <div class="page-hdr"><div><h1>Relatórios</h1><p>Exporte dados para Excel</p></div></div>
+  <div class="card">
+    <div class="card-header"><div class="card-title">📋 Relatório de Inventário</div></div>
+    <div class="card-body">
+      <p class="soft small mb-3">Exporta todos os itens contados de um inventário com status de alerta por cor.</p>
+      <div class="flex gap-3 items-center" style="flex-wrap:wrap">
+        <div class="form-group" style="margin:0;flex:1;min-width:220px">
+          <label class="form-label">Selecionar Inventário</label>
+          <select class="form-control" id="rel-inv-sel" onchange="relInvSel=this.value">
+            ${invs.length===0?'<option value="">Nenhum inventário finalizado</option>':''}
+            ${invs.map(i=>`<option value="${i.id}" ${i.id===relInvSel?'selected':''}>${fmtDate(i.data)} — Sem ${i.semana}/${i.ano}</option>`).join('')}
+          </select>
+        </div>
+        <button class="btn btn-primary" onclick="exportInvExcel(relInvSel)" ${!relInvSel?'disabled':''}>📥 Baixar Excel</button>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-header"><div class="card-title">🛒 Relatório de Sugestão de Compras</div></div>
+    <div class="card-body">
+      <p class="soft small mb-3">Exporta a posição de estoque, consumo médio e quantidade sugerida para compra.</p>
+      <div class="flex gap-3 items-center" style="flex-wrap:wrap">
+        <div class="form-group" style="margin:0">
+          <label class="form-label">Meta de cobertura</label>
+          <select class="form-control" id="rel-cob" onchange="relCob=Number(this.value)" style="width:160px">
+            ${[2,4,6,8,10,12].map(n=>`<option value="${n}" ${n===relCob?'selected':''}>${n} semanas</option>`).join('')}
+          </select>
+        </div>
+        <button class="btn btn-primary" onclick="exportComprasExcel()">📥 Baixar Excel</button>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-header"><div class="card-title">🔄 Backup dos Dados</div></div>
+    <div class="card-body">
+      <p class="soft small mb-3">Salve todos os dados do sistema em um arquivo JSON para backup ou transferência entre dispositivos.</p>
+      <div class="flex gap-2">
+        <button class="btn btn-outline" onclick="exportBackup()">💾 Exportar Backup (JSON)</button>
+        <label class="btn btn-outline" style="cursor:pointer">📂 Importar Backup <input type="file" accept=".json" style="display:none" onchange="importBackup(this)"></label>
+      </div>
+    </div>
+  </div>
+  <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:14px 18px;font-size:.8rem;color:var(--text-mid);margin-top:4px">
+    ⚠️ Os dados são salvos no <strong>localStorage</strong> do navegador. Use a função de <strong>Backup</strong> regularmente para não perder informações.
+  </div>`;
+}
+
+// ═══════════════════════════════════════════════════
+// EXCEL EXPORT
+// ═══════════════════════════════════════════════════
+function exportInvExcel(invId){
+  if(!invId){ toast('Selecione um inventário','warn'); return; }
+  const inv=DB.getInvs().find(i=>i.id===invId);
+  if(!inv){ toast('Inventário não encontrado','err'); return; }
+  const mps=DB.getMPs();
+
+  const rows=[
+    ['INVENTÁRIO DE MATÉRIAS-PRIMAS — CaboStock'],
+    [`Data: ${fmtDate(inv.data)} | Semana: ${inv.semana}/${inv.ano} | Status: ${inv.status.toUpperCase()}`],
+    [],
+    ['Código','Nome','Unidade','Est. Mínimo','Est. Ideal','Qtd. Contada','Status','Observações']
+  ];
+
+  inv.itens.forEach(it=>{
+    const mp=mps.find(m=>m.id===it.mpId);
+    if(!mp) return;
+    const qtd=it.qtd;
+    let status='Não contado';
+    if(qtd!=null){
+      if(qtd===0) status='Zerado';
+      else if(qtd<mp.min) status='Abaixo do mínimo';
+      else if(qtd<mp.ideal) status='Atenção';
+      else status='OK';
+    }
+    rows.push([mp.codigo,mp.nome,mp.un,mp.min,mp.ideal,qtd??'',status,it.obs||'']);
+  });
+
+  const wb=XLSX.utils.book_new();
+  const ws=XLSX.utils.aoa_to_sheet(rows);
+  ws['!cols']=[{wch:12},{wch:38},{wch:10},{wch:14},{wch:14},{wch:14},{wch:18},{wch:28}];
+  XLSX.utils.book_append_sheet(wb,ws,'Inventário');
+  XLSX.writeFile(wb,`inventario_${inv.data}.xlsx`);
+  toast('Excel gerado!','ok');
+}
+
+function exportComprasExcel(){
+  const dados=calcDashboard(relCob);
+  const invs=DB.getInvs().filter(i=>i.status==='finalizado').sort((a,b)=>b.data.localeCompare(a.data));
+  const ultimo=invs[0];
+
+  const rows=[
+    [`SUGESTÃO DE COMPRAS — CaboStock | Meta: ${relCob} semanas de cobertura`],
+    [`Gerado em: ${new Date().toLocaleString('pt-BR')} | Base: ${ultimo?fmtDate(ultimo.data):'sem inventário'}`],
+    [],
+    ['Código','Nome','UN','Estoque Atual','Consumo/sem','Consumo/mês','Cobertura (sem)','Lead Time (d)','Fornecedor','Sugestão Compra','Data Ruptura est.','Status','Tendência']
+  ];
+
+  dados.forEach(d=>{
+    rows.push([
+      d.codigo,d.nome,d.un,
+      d.estoqueAtual,
+      d.mediaSemanal>0?d.mediaSemanal:'',
+      d.mediaMensal>0?d.mediaMensal:'',
+      d.cobertura!=null?d.cobertura:'',
+      d.lead,
+      d.fornecedor||'',
+      d.sugestao>0?d.sugestao:'',
+      d.dataRuptura&&d.mediaSemanal>0?d.dataRuptura:'',
+      {verde:'OK',amarelo:'ATENÇÃO',vermelho:'CRÍTICO'}[d.status],
+      d.tendencia||''
+    ]);
+  });
+
+  const wb=XLSX.utils.book_new();
+  const ws=XLSX.utils.aoa_to_sheet(rows);
+  ws['!cols']=[{wch:12},{wch:36},{wch:8},{wch:14},{wch:14},{wch:14},{wch:16},{wch:12},{wch:26},{wch:16},{wch:16},{wch:12},{wch:10}];
+  XLSX.utils.book_append_sheet(wb,ws,'Compras');
+  XLSX.writeFile(wb,`sugestao_compras_${today()}.xlsx`);
+  toast('Excel gerado!','ok');
+}
+
+function exportBackup(){
+  const data={mps:DB.getMPs(),invs:DB.getInvs(),exportedAt:new Date().toISOString()};
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download=`cabostock_backup_${today()}.json`;
+  a.click();
+  toast('Backup exportado!','ok');
+}
+
+function importBackup(input){
+  const file=input.files[0];
+  if(!file) return;
+  const reader=new FileReader();
+  reader.onload=e=>{
+    try{
+      const data=JSON.parse(e.target.result);
+      if(!data.mps||!data.invs) throw new Error('Formato inválido');
+      if(!confirm(`Importar backup de ${data.exportedAt?new Date(data.exportedAt).toLocaleString('pt-BR'):'data desconhecida'}?\nIsso SUBSTITUIRÁ todos os dados atuais.`)) return;
+      DB.setMPs(data.mps);
+      DB.setInvs(data.invs);
+      toast('Backup importado com sucesso!','ok');
+      render();
+    }catch(err){
+      toast('Arquivo inválido: '+err.message,'err');
+    }
+  };
+  reader.readAsText(file);
+  input.value='';
+}
+
+// ═══════════════════════════════════════════════════
+// HELPERS
+// ═══════════════════════════════════════════════════
+function closeModal(id){
+  const el=document.getElementById(id);
+  if(el) el.innerHTML='';
+}
+
+function bindEvents(){
+  // Delegated nav clicks
+}
+
+// ═══════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════
+document.addEventListener('DOMContentLoaded',()=>{
+  // Date in topbar
+  document.getElementById('topbar-date').textContent=new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long',year:'numeric'});
+
+  // Nav clicks
+  document.querySelectorAll('.nav-item[data-page]').forEach(el=>{
+    el.addEventListener('click',()=>navigate(el.dataset.page));
+  });
+
+  // Hamburger
+  document.getElementById('hamburger').addEventListener('click',()=>{
+    document.getElementById('sidebar').classList.toggle('open');
+  });
+
+  // Initial render
+  render();
+});
+</script>
+</body>
+</html>
